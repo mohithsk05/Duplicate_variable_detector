@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSCD — Duplicate Variable Detector</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: monospace;
+      background: #f5f5f5;
+      color: #111;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #1a1a2e;
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 18px; }
+    header span { font-size: 12px; color: #aaa; margin-left: auto; }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      height: calc(100vh - 56px);
+    }
+
+    /* Left panel */
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 2px solid #ccc;
+      background: #fff;
+    }
+
+    .panel-header {
+      background: #f0f0f0;
+      border-bottom: 1px solid #ccc;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel-header strong { font-size: 13px; }
+
+    .lang-select {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .lang-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      font-family: monospace;
+      cursor: pointer;
+      border: 1px solid #bbb;
+      border-radius: 3px;
+      background: #fff;
+    }
+    .lang-btn.active {
+      background: #1a1a2e;
+      color: #fff;
+      border-color: #1a1a2e;
+    }
+
+    .examples-bar {
+      background: #fafafa;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 7px 16px;
+      font-size: 12px;
+      color: #555;
+    }
+    .examples-bar span {
+      cursor: pointer;
+      color: #0055bb;
+      text-decoration: underline;
+      margin-right: 10px;
+    }
+
+    #codeInput {
+      flex: 1;
+      width: 100%;
+      border: none;
+      outline: none;
+      font-family: monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 16px;
+      resize: none;
+      background: #fff;
+      tab-size: 2;
+    }
+
+    .action-bar {
+      border-top: 1px solid #ccc;
+      padding: 10px 16px;
+      display: flex;
+      gap: 8px;
+      background: #f0f0f0;
+    }
+    button {
+      padding: 7px 16px;
+      font-size: 13px;
+      font-family: monospace;
+      cursor: pointer;
+      border: 1px solid #999;
+      border-radius: 3px;
+      background: #e8e8e8;
+    }
+    button.primary {
+      background: #1a1a2e;
+      color: #fff;
+      border-color: #1a1a2e;
+    }
+    button:hover { opacity: 0.85; }
+
+    /* Right panel */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      overflow-y: auto;
+    }
+
+    .right-panel .panel-header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    #output {
+      padding: 16px;
+      flex: 1;
+    }
+
+    .placeholder {
+      color: #aaa;
+      font-size: 13px;
+      text-align: center;
+      margin-top: 60px;
+    }
+
+    /* Summary bar */
+    .summary {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 3px;
+      border: 1px solid;
+    }
+    .badge-total   { background: #eef; border-color: #99b; color: #334; }
+    .badge-valid   { background: #e6fff5; border-color: #44cc88; color: #005533; }
+    .badge-dup     { background: #fff0f0; border-color: #dd4455; color: #880022; }
+    .badge-invalid { background: #fffbe6; border-color: #ccaa00; color: #665500; }
+
+    /* Results table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 20px;
+    }
+    th {
+      text-align: left;
+      padding: 7px 10px;
+      background: #f0f0f0;
+      border: 1px solid #ccc;
+      font-size: 12px;
+    }
+    td {
+      padding: 6px 10px;
+      border: 1px solid #ddd;
+      vertical-align: top;
+    }
+    tr.dup     { background: #fff0f0; }
+    tr.invalid { background: #fffbe6; }
+    tr.valid   { background: #f0fff8; }
+
+    .tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    .tag-dup     { background: #ffd6d6; color: #c00; }
+    .tag-invalid { background: #fff3cc; color: #885500; }
+    .tag-valid   { background: #d0f5e8; color: #007744; }
+
+    code {
+      background: #f4f4f4;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 12px;
+      color: #333;
+    }
+
+    h3 { font-size: 13px; margin: 18px 0 8px; color: #333; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+
+    .verdict {
+      padding: 12px 16px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: bold;
+      margin-top: 16px;
+    }
+    .verdict.ok  { background: #e6fff5; border: 1px solid #44cc88; color: #005533; }
+    .verdict.err { background: #fff0f0; border: 1px solid #dd4455; color: #880022; }
+
+    .line-num { color: #888; user-select: none; }
+
+    @media (max-width: 700px) {
+      .main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+      .left-panel { border-right: none; border-bottom: 2px solid #ccc; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 SSCD — Duplicate Variable Detector</h1>
+  <span>Paste real code → detect duplicate declarations</span>
+</header>
+
+<div class="main">
+
+  <!-- LEFT: Code input -->
+  <div class="left-panel">
+    <div class="panel-header">
+      <strong>Source Code</strong>
+      <div class="lang-select">
+        <button class="lang-btn active" onclick="setLang('java', this)">Java</button>
+        <button class="lang-btn" onclick="setLang('c', this)">C / C++</button>
+        <button class="lang-btn" onclick="setLang('python', this)">Python</button>
+        <button class="lang-btn" onclick="setLang('js', this)">JavaScript</button>
+      </div>
+    </div>
+    <div class="examples-bar">
+      Load example:
+      <span onclick="loadExample('dup')">With duplicates</span>
+      <span onclick="loadExample('clean')">No duplicates</span>
+      <span onclick="loadExample('mixed')">Mixed scope</span>
+    </div>
+    <textarea id="codeInput" spellcheck="false" placeholder="Paste your source code here..."></textarea>
+    <div class="action-bar">
+      <button class="primary" onclick="analyze()">▶ Detect Duplicates</button>
+      <button onclick="clearAll()">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div class="right-panel">
+    <div class="panel-header">
+      <strong>Analysis Results</strong>
+    </div>
+    <div id="output">
+      <div class="placeholder">← Paste code and click "Detect Duplicates"</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ─── Language config ───────────────────────────────────────────────────────
+  let currentLang = 'java';
+
+  const LANG_PATTERNS = {
+    java: {
+      // Matches: type varName (with optional array brackets, generics, modifiers)
+      regex: /^\s*(?:(?:private|public|protected|static|final|volatile|transient)\s+)*([A-Za-z_$][A-Za-z0-9_$<>\[\]]*)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|;|\))/gm,
+      skip: /^\s*(?:\/\/|\/\*|\*|import|package|class|interface|enum|return|throw|if|else|for|while|switch|case|break|continue)/
+    },
+    c: {
+      regex: /^\s*(?:(?:unsigned|signed|long|short|static|const|volatile|extern|register|inline)\s+)*([A-Za-z_][A-Za-z0-9_]*(?:\s*\*)*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=|;|\[|\))/gm,
+      skip: /^\s*(?:\/\/|\/\*|\*|#include|#define|#ifndef|#ifdef|#endif|return|if|else|for|while|switch|case)/
+    },
+    python: {
+      // Python: look for variable assignments at statement level
+      regex: /^(\s*)([A-Za-z_][A-Za-z0-9_]*)\s*(?::[A-Za-z_][A-Za-z0-9_\[\], ]*)?\s*=/gm,
+      skip: /^\s*(?:#|def |class |return|if |else|elif|for |while |import|from |raise|print)/,
+      isPython: true
+    },
+    js: {
+      regex: /^\s*(var|let|const)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|;)/gm,
+      skip: /^\s*(?:\/\/|\/\*|\*|import|export|return|if|else|for|while|switch|class)/,
+      isJS: true
+    }
+  };
+
+  const EXAMPLES = {
+    java: {
+      dup: `public class Calculator {
+    public static void main(String[] args) {
+        int result = 0;
+        int count = 0;
+        String name = "test";
+        int result = 10;       // duplicate
+        double price = 9.99;
+        String name = "other"; // duplicate
+        float total = 0.0f;
+        int count = 5;         // duplicate
+    }
+}`,
+      clean: `public class Person {
+    public static void main(String[] args) {
+        String firstName = "Alice";
+        String lastName  = "Smith";
+        int age          = 30;
+        double salary    = 50000.0;
+        boolean isActive = true;
+    }
+}`,
+      mixed: `public class Example {
+    static int globalCount = 0;
+
+    public void methodA() {
+        int x = 1;
+        int y = 2;
+        int x = 3;   // duplicate inside methodA
+    }
+
+    public void methodB() {
+        int x = 10;  // different scope — flagged by name
+        String msg = "hello";
+        String msg = "world"; // duplicate inside methodB
+    }
+}`
+    },
+    c: {
+      dup: `#include <stdio.h>
+
+int main() {
+    int count = 0;
+    float price = 1.5;
+    int count = 10;     /* duplicate */
+    char name[50];
+    float price = 2.0;  /* duplicate */
+    double total = 0.0;
+    return 0;
+}`,
+      clean: `#include <stdio.h>
+
+int main() {
+    int age = 25;
+    float height = 5.9;
+    char grade = 'A';
+    double gpa = 3.8;
+    return 0;
+}`,
+      mixed: `#include <stdio.h>
+
+int globalVal = 100;
+
+void funcA() {
+    int x = 1;
+    int x = 2;  /* duplicate */
+}
+
+void funcB() {
+    int x = 5;
+    int y = 6;
+    int y = 7;  /* duplicate */
+}`
+    },
+    python: {
+      dup: `def calculate():
+    result = 0
+    count = 10
+    name = "Alice"
+    result = 99      # duplicate
+    price = 4.5
+    name = "Bob"     # duplicate
+    total = 0
+    count = 20       # duplicate`,
+      clean: `def process():
+    username = "admin"
+    age = 30
+    score = 95.5
+    active = True
+    level = 3`,
+      mixed: `class Manager:
+    def setup(self):
+        x = 1
+        y = 2
+        x = 3      # duplicate
+
+    def run(self):
+        x = 10
+        result = 0
+        result = 1  # duplicate`
+    },
+    js: {
+      dup: `function init() {
+    let count = 0;
+    const name = "Alice";
+    var result = null;
+    let count = 10;       // duplicate
+    const name = "Bob";   // duplicate
+    var score = 100;
+    var result = 200;     // duplicate
+}`,
+      clean: `function setup() {
+    let username = "admin";
+    const maxRetries = 3;
+    var isReady = false;
+    let timeout = 5000;
+}`,
+      mixed: `function outer() {
+    let x = 1;
+    let x = 2;   // duplicate
+
+    function inner() {
+        let x = 3;
+        const y = 4;
+        const y = 5; // duplicate
+    }
+}`
+    }
+  };
+
+  function setLang(lang, btn) {
+    currentLang = lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('codeInput').value = '';
+    document.getElementById('output').innerHTML = '<div class="placeholder">← Paste code and click "Detect Duplicates"</div>';
+  }
+
+  function loadExample(type) {
+    document.getElementById('codeInput').value = EXAMPLES[currentLang][type] || '';
+    analyze();
+  }
+
+  function clearAll() {
+    document.getElementById('codeInput').value = '';
+    document.getElementById('output').innerHTML = '<div class="placeholder">← Paste code and click "Detect Duplicates"</div>';
+  }
+
+  // ─── Core analyzer ─────────────────────────────────────────────────────────
+  function analyze() {
+    const code = document.getElementById('codeInput').value;
+    if (!code.trim()) {
+      document.getElementById('output').innerHTML = '<div class="placeholder">No code entered.</div>';
+      return;
+    }
+
+    const cfg = LANG_PATTERNS[currentLang];
+    const lines = code.split('\n');
+    const declarations = []; // { lineNum, varName, type/keyword, raw }
+
+    if (cfg.isJS) {
+      // JS: match var/let/const varName
+      let m;
+      cfg.regex.lastIndex = 0;
+      while ((m = cfg.regex.exec(code)) !== null) {
+        const lineNum = code.substring(0, m.index).split('\n').length;
+        const rawLine = lines[lineNum - 1] || '';
+        if (cfg.skip.test(rawLine)) continue;
+        declarations.push({
+          lineNum,
+          keyword: m[1],
+          varName: m[2],
+          raw: rawLine.trim()
+        });
+      }
+    } else if (cfg.isPython) {
+      // Python: assignment-based, indent-aware
+      cfg.regex.lastIndex = 0;
+      let m;
+      while ((m = cfg.regex.exec(code)) !== null) {
+        const lineNum = code.substring(0, m.index).split('\n').length;
+        const rawLine = lines[lineNum - 1] || '';
+        if (cfg.skip.test(rawLine)) continue;
+        const varName = m[2];
+        // skip single underscore / dunder
+        if (varName === '_' || varName.startsWith('__')) continue;
+        declarations.push({
+          lineNum,
+          keyword: 'assign',
+          varName,
+          raw: rawLine.trim()
+        });
+      }
+    } else {
+      // Java / C / C++
+      cfg.regex.lastIndex = 0;
+      let m;
+      while ((m = cfg.regex.exec(code)) !== null) {
+        const lineNum = code.substring(0, m.index).split('\n').length;
+        const rawLine = lines[lineNum - 1] || '';
+        if (cfg.skip.test(rawLine)) continue;
+        const typeName = m[1];
+        const varName  = m[2];
+        // skip common false positives
+        if (['return', 'if', 'else', 'while', 'for', 'new', 'class',
+             'void', 'true', 'false', 'null'].includes(varName)) continue;
+        declarations.push({
+          lineNum,
+          keyword: typeName,
+          varName,
+          raw: rawLine.trim()
+        });
+      }
+    }
+
+    // Build symbol table — track first occurrence, flag duplicates
+    const symbolTable = {}; // varName -> { keyword, lineNum, count }
+    const rows = [];
+
+    for (const decl of declarations) {
+      const key = decl.varName;
+      if (symbolTable[key]) {
+        symbolTable[key].count++;
+        rows.push({ ...decl, kind: 'dup', firstLine: symbolTable[key].lineNum, firstType: symbolTable[key].keyword });
+      } else {
+        symbolTable[key] = { keyword: decl.keyword, lineNum: decl.lineNum, count: 1 };
+        rows.push({ ...decl, kind: 'valid' });
+      }
+    }
+
+    if (rows.length === 0) {
+      document.getElementById('output').innerHTML =
+        '<div class="placeholder">No variable declarations detected.<br>Try switching language or check your code.</div>';
+      return;
+    }
+
+    const dupCount   = rows.filter(r => r.kind === 'dup').length;
+    const validCount = rows.filter(r => r.kind === 'valid').length;
+    const hasErrors  = dupCount > 0;
+
+    // ── Build output HTML ───────────────────────────────────────────────────
+    let html = `<div class="summary">
+      <span class="badge badge-total">${rows.length} declarations found</span>
+      <span class="badge badge-valid">${validCount} unique</span>
+      ${dupCount ? `<span class="badge badge-dup">${dupCount} duplicate${dupCount > 1 ? 's' : ''}</span>` : ''}
+    </div>`;
+
+    // Declarations table
+    html += `<h3>Declaration Log</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Line</th>
+          <th>Variable</th>
+          <th>Type / Keyword</th>
+          <th>Status</th>
+          <th>Note</th>
+        </tr>
+      </thead><tbody>`;
+
+    for (const r of rows) {
+      if (r.kind === 'valid') {
+        html += `<tr class="valid">
+          <td class="line-num">${r.lineNum}</td>
+          <td><code>${r.varName}</code></td>
+          <td><code>${r.keyword}</code></td>
+          <td><span class="tag tag-valid">Unique</span></td>
+          <td>First declaration — added to symbol table</td>
+        </tr>`;
+      } else {
+        html += `<tr class="dup">
+          <td class="line-num">${r.lineNum}</td>
+          <td><code>${r.varName}</code></td>
+          <td><code>${r.keyword}</code></td>
+          <td><span class="tag tag-dup">Duplicate</span></td>
+          <td>Already declared on line <strong>${r.firstLine}</strong> as <code>${r.firstType}</code></td>
+        </tr>`;
+      }
+    }
+
+    html += `</tbody></table>`;
+
+    // Symbol table
+    const symEntries = Object.entries(symbolTable);
+    html += `<h3>Symbol Table</h3>
+    <table>
+      <thead><tr><th>Variable</th><th>Type / Keyword</th><th>First Line</th><th>Total Occurrences</th></tr></thead>
+      <tbody>`;
+    for (const [varName, info] of symEntries) {
+      const isDup = info.count > 1;
+      html += `<tr class="${isDup ? 'dup' : 'valid'}">
+        <td><code>${varName}</code></td>
+        <td><code>${info.keyword}</code></td>
+        <td class="line-num">${info.lineNum}</td>
+        <td>${info.count}${isDup ? ' &nbsp;<span class="tag tag-dup">DUPLICATE</span>' : ''}</td>
+      </tr>`;
+    }
+    html += `</tbody></table>`;
+
+    // Verdict
+    if (!hasErrors) {
+      html += `<div class="verdict ok">✅ No duplicate declarations found — all variables are unique.</div>`;
+    } else {
+      html += `<div class="verdict err">❌ Found ${dupCount} duplicate declaration${dupCount > 1 ? 's' : ''}. Review the highlighted rows above.</div>`;
+    }
+
+    document.getElementById('output').innerHTML = html;
+  }
+
+  // Ctrl+Enter to analyze
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') analyze();
+  });
+</script>
+
+</body>
+</html>
